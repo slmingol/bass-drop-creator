@@ -244,6 +244,13 @@ select:focus { border-color: var(--sub); }
 .btn-simple.active { background: color-mix(in srgb, var(--sub) 20%, var(--card)); border-color: var(--sub); color: var(--sub); }
 .param-row.adv-hidden { display: none; }
 
+/* ─── Note mode ────────────────────────────────────────────────── */
+.note-picker-inline { display: none; align-items: center; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.note-picker-inline.nm-active { display: flex; }
+.note-picker-inline select { flex: 1; min-width: 60px; }
+.np-hz-label { font-size: 11px; color: var(--muted); white-space: nowrap; min-width: 54px; text-align: right; }
+.nm-slider-ro { opacity: 0.4; pointer-events: none; }
+
 /* ─── Layers grid ──────────────────────────────────────────────── */
 .layers-grid {
   display: grid;
@@ -932,6 +939,7 @@ input[type=range]::-moz-range-track {
   <button class="btn-apply" id="btn-apply" title="Scales all frequency parameters proportionally to the selected note. Does not load a preset — click a preset chip to load one.">Transpose to Note</button>
   <button class="btn-reset-all" id="btn-reset-all">Reset All</button>
   <button class="btn-simple" id="btn-simple">Simple</button>
+  <button class="btn-simple" id="btn-note-mode">Notes</button>
 </div>
 
 <!-- How-to guide -->
@@ -1111,6 +1119,47 @@ function applySimpleMode() {
   if (btn) btn.classList.toggle('active', isSimple);
 }
 
+// ─── Notes mode ──────────────────────────────────────────────────
+let isNoteMode = false;
+try { isNoteMode = localStorage.getItem('bdc-note-mode') === '1'; } catch(e) {}
+
+// { id, octMin, octMax } for each sweep freq param
+const NM_PARAMS = [
+  { id: 'sweepStart', octMin: 1, octMax: 4 },
+  { id: 'sweepEnd',   octMin: 0, octMax: 3 },
+];
+
+function freqToNote(hz) {
+  const midi = Math.round(69 + 12 * Math.log2(hz / 440));
+  return { idx: ((midi % 12) + 12) % 12, oct: Math.floor(midi / 12) - 1 };
+}
+
+function syncPickerFromHz(id, hz) {
+  const selN = document.getElementById(`np-note-${id}`);
+  const selO = document.getElementById(`np-oct-${id}`);
+  const lbl  = document.getElementById(`np-hz-${id}`);
+  if (!selN || !selO || !lbl) return;
+  const { idx, oct } = freqToNote(hz);
+  const octMin = parseInt(selO.options[0].value);
+  const octMax = parseInt(selO.options[selO.options.length - 1].value);
+  selN.value = idx;
+  selO.value = Math.max(octMin, Math.min(octMax, oct));
+  lbl.textContent = noteToFreq(parseInt(selN.value), parseInt(selO.value)).toFixed(1) + ' Hz';
+}
+
+function applyNoteMode() {
+  NM_PARAMS.forEach(({ id }) => {
+    const slider = document.getElementById(`sl-${id}`);
+    const picker = document.getElementById(`np-${id}`);
+    if (!slider || !picker) return;
+    slider.classList.toggle('nm-slider-ro', isNoteMode);
+    picker.classList.toggle('nm-active', isNoteMode);
+    if (isNoteMode) syncPickerFromHz(id, state[id]);
+  });
+  const btn = document.getElementById('btn-note-mode');
+  if (btn) btn.classList.toggle('active', isNoteMode);
+}
+
 // ─── State ───────────────────────────────────────────────────────
 const state = {};
 LAYERS.forEach(l => l.params.forEach(p => { state[p.id] = p.def; }));
@@ -1271,6 +1320,73 @@ LAYERS.forEach(layer => {
 // Restore persisted slider + note values (after UI is built)
 loadState();
 applySimpleMode();
+
+// ─── Build note-mode pickers for sweepStart / sweepEnd ───────────
+NM_PARAMS.forEach(({ id, octMin, octMax }) => {
+  const slider = document.getElementById(`sl-${id}`);
+  if (!slider) return;
+  const row   = slider.closest('.param-row');
+  const param = LAYERS.flatMap(l => l.params).find(p => p.id === id);
+
+  const picker = document.createElement('div');
+  picker.className = 'note-picker-inline';
+  picker.id = `np-${id}`;
+
+  const selN = document.createElement('select');
+  selN.id = `np-note-${id}`;
+  NOTE_DISP.forEach((n, i) => {
+    const o = document.createElement('option');
+    o.value = i; o.textContent = n;
+    selN.appendChild(o);
+  });
+
+  const selO = document.createElement('select');
+  selO.id = `np-oct-${id}`;
+  for (let oc = octMin; oc <= octMax; oc++) {
+    const opt = document.createElement('option');
+    opt.value = oc; opt.textContent = `Oct ${oc}`;
+    selO.appendChild(opt);
+  }
+
+  const lbl = document.createElement('span');
+  lbl.className = 'np-hz-label';
+  lbl.id = `np-hz-${id}`;
+
+  picker.appendChild(selN);
+  picker.appendChild(selO);
+  picker.appendChild(lbl);
+  row.appendChild(picker);
+
+  function syncFromPicker() {
+    const freq = noteToFreq(parseInt(selN.value), parseInt(selO.value));
+    state[id] = freq;
+    slider.value = Math.max(parseFloat(slider.min), Math.min(parseFloat(slider.max), freq));
+    if (param) updateSlider(slider, param);
+    document.getElementById(`val-${id}`).textContent = freq.toFixed(1) + ' Hz';
+    lbl.textContent = freq.toFixed(1) + ' Hz';
+    lastResult = null;
+    saveState();
+    scheduleRegen();
+  }
+
+  selN.addEventListener('change', syncFromPicker);
+  selO.addEventListener('change', syncFromPicker);
+
+  // keep picker in sync when slider is moved while note mode is active
+  slider.addEventListener('input', () => {
+    if (isNoteMode) syncPickerFromHz(id, parseFloat(slider.value));
+  });
+
+  syncPickerFromHz(id, state[id]);
+});
+
+applyNoteMode();
+
+document.getElementById('btn-note-mode').addEventListener('click', () => {
+  isNoteMode = !isNoteMode;
+  try { localStorage.setItem('bdc-note-mode', isNoteMode ? '1' : '0'); } catch(e) {}
+  applyNoteMode();
+});
 
 // ─── Note picker logic ────────────────────────────────────────────
 const selNote = document.getElementById('sel-note');
@@ -2033,6 +2149,7 @@ function applyPreset(preset) {
     document.getElementById('sel-oct').value  = preset.noteOct || 1;
     updateNoteDisplay();
   }
+  if (isNoteMode) NM_PARAMS.forEach(({ id }) => syncPickerFromHz(id, state[id]));
   lastResult = null;
   saveState();
   updateHeaderNote();
