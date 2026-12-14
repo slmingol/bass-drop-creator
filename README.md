@@ -178,9 +178,10 @@ Presets are listed in a compact table — name on the left, description on the r
 2. **Pick a note** — choose note name (C through B) and octave (1–4). Frequency display updates in real time.
 3. **Transpose to Note** — scales all frequency parameters (Sub, Sweep Start/End, Body, Rumble) proportionally to the selected note, preserving the preset's octave relationships and character.
 4. **Dial in the layers** — adjust any slider to taste. Changes invalidate the cached render so Preview always regenerates.
-5. **Preview** — plays synthesized audio via Web Audio API. Press `Space` to toggle, `Esc` to stop.
-6. **Download WAV** — synthesizes and downloads `bass_drop_<preset>_<note><octave>.wav`. Press `D` to download.
-7. **Reset All** — returns every parameter to its default value.
+5. **Notes mode** — click **Notes** to switch Sweep Start Freq and End Freq from Hz sliders to musical note pickers (note name + octave). Hz value shown read-only alongside. Sliders dim but stay visible. Values below C0 (~16 Hz, infrasound) snap to C0 when entering Notes mode.
+6. **Preview** — plays synthesized audio via Web Audio API. Press `Space` to toggle, `Esc` to stop.
+7. **Download WAV** — synthesizes and downloads `bass_drop_<preset>_<note><octave>.wav`. Press `D` to download.
+8. **Reset All** — returns every parameter to its default value.
 
 All settings persist automatically in `localStorage` between sessions.
 
@@ -196,7 +197,7 @@ All settings persist automatically in `localStorage` between sessions.
 - **Phase continuity**: Sweep layer accumulates phase from frequency, so any glide curve produces no discontinuities
 - **WAV encoding**: manual `ArrayBuffer` / `DataView` construction of the RIFF header; no Blob API tricks needed
 - **Playback**: `AudioContext.createBuffer()` → `AudioBufferSourceNode` for in-browser preview
-- **Persistence**: `localStorage` keys — `bdc-params`, `bdc-note-idx`, `bdc-note-oct`, `bdc-theme`, `bdc-simple`, `bdc-user-presets`, `bdc-presets-open`
+- **Persistence**: `localStorage` keys — `bdc-params`, `bdc-note-idx`, `bdc-note-oct`, `bdc-theme`, `bdc-simple`, `bdc-note-mode`, `bdc-user-presets`, `bdc-presets-open`
 
 ---
 
